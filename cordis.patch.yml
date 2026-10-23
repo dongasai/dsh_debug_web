@@ -1,0 +1,16 @@
+# 模型侧「网页调试」桥（@dongasai/dsh-debug-web）
+#
+# 宿主层一行插件，注册一个模型工具 dsh_debug_web。工具本身不实现浏览器逻辑：
+# 它把请求转发给宿主已有的 cordisInspect 服务（- id: cordis-host-runner 提供），
+# 由该服务广播到页面，页面半边（client.js）注册的 DebugWeb provider 执行并回传。
+#
+# 依赖（都在宿主层，同层注入即可解析）：
+#   - tools          ：工具注册表
+#   - cordisInspect  ：跨端 Inspect 通道（@deepseek-ai/dsh-cordis-host-runner）
+#
+# 为什么放宿主层一行而不是 preset 行：与 @dongasai/dsh-sidebar-terminal 同理，
+# 宿主层工具注册进全局层，本 profile 的每个 agent 都能调用；放 preset 要整份照抄
+# preset-standard 的 plugins 列表，升级 dsh 就得重新同步。
+- insert:
+    - id: dsh-debug-web
+      name: '@dongasai/dsh-debug-web'
