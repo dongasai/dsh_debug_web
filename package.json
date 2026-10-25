@@ -2,6 +2,7 @@
   "name": "@dongasai/dsh-debug-web",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Model-facing dsh_debug_web tool: run JavaScript inside the live Harness page and read its captured console output, riding the existing Cordis Host-to-Client inspect channel.",
   "meta": {

@@ -40,14 +40,14 @@ dsh plugin --profile web add link:/data/ai/dsh/dsh_debug_web
 
 装成 `link:` 依赖，改代码立刻是「已装的那份」。
 
-#### 方式二：命令行 · git 源（分发，仓库推送后可用）
+#### 方式二：命令行 · git 源（分发）
 
 ```bash
-dsh plugin --profile web add github:dongasai/dsh-debug-web
-dsh plugin --profile web add github:dongasai/dsh-debug-web#0.1
+dsh plugin --profile web add github:dongasai/dsh_debug_web
+dsh plugin --profile web add github:dongasai/dsh_debug_web#0.1
 ```
 
-本仓库目前**未推送到 GitHub**，所以只有方式一可用；推送并打 tag 之后才有 registry/git 装法。
+仓库地址 <https://github.com/dongasai/dsh_debug_web>，`#0.1` 钉在已推送的 tag 上；tag 被改动或删除后这条会装失败。
 
 #### 方式三：Web 界面
 
@@ -225,5 +225,10 @@ node probe-debug-web.mjs                          # 31 例探针，见下表（�
 | [client.js](client.js) | 页面半边；改捕获范围、缓冲口径、`eval` 语义看这里 |
 | [cordis.patch.yml](cordis.patch.yml) | 装配行；改插件 id 要连 `package.json` 与 notes 一起改 |
 | [AGENTS.md](AGENTS.md) | 给 agent 的硬规则：两半生效、provider id、schema 一致性 |
+| [LICENSE](LICENSE) | MIT |
 | `@deepseek-ai/dsh-cordis-host-runner/lib/index.js` | 通道宿主侧：`queryClient`、超时、输出校验 |
 | `@deepseek-ai/dsh-cordis-client-runner/lib/client.js` | 通道页面侧：`ClientCordisInspectRegistry.register/query` |
+
+## 许可证
+
+[MIT](LICENSE) © 2026 dongasai
