@@ -24,8 +24,21 @@
  * 5. **读取要用单调递增的 `seq`**，不要用数组下标：环形缓冲会 `shift()`，下标会整体漂移。
  *
  * 生效方式：改本文件**刷新页面**即可；改 `package.json` 的 `dsh.client` 要**重启 Harness**。
+ *
+ * ## 顶层作用域（改代码前先读这条）
+ *
+ * 经典脚本（`<script>`）**没有模块作用域**：宿主 `@deepseek-ai/dsh-client-modules` 的
+ * `buildComboScript` 把 profile 里所有 client bundle 的源码**原样拼成一个 classic script**
+ * （`source += resource.source + ';\n'`），不按包加作用域隔离。任何顶层 `const`/`let`/`class`
+ * 都会落进整页共享的全局词法环境，一旦与别的插件同名，**整条 combo 在解析期就抛
+ * `SyntaxError: Identifier 'PACKAGE_NAME' has already been declared`，一个 bundle 都不注册**
+ * （真踩过：`@dongasai/dsh-editor` 与 `@dongasai/dsh-sidebar-terminal` 各有一个顶层同名常量，
+ * 页面表现成 "web boot: N entry did not activate"，报错完全看不出是撞名）。
+ *
+ * 所以本文件的顶层**只允许**注释与这一个 IIFE，不留任何全局词法绑定；要加顶层常量，加进
+ * IIFE 里面。开头的 `;` 是给 combo 拼接兜底（拼接是裸的，上一个包的源码不一定以分号结尾）。
  */
-
+;(() => {
 /** 插件包名：`__ModuleLoader__.load` 的 id，与 package.json 的 name 逐字一致。 */
 const PACKAGE_NAME = '@dongasai/dsh-debug-web';
 
@@ -39,7 +52,16 @@ window.__ModuleLoader__.load({
     /** 插件名；与宿主半边的 name 对齐，便于在 Cordis 面板里认出来。 */
     const NAME = 'dsh-debug-web';
 
-    /** 需要的客户端服务：跨端 Inspect 注册表（由 cordis-client-runner 提供）。 */
+    /**
+     * 需要的客户端服务：跨端 Inspect 注册表（由 cordis-client-runner 提供）。
+     *
+     * **只声明真正需要的**：Cordis 的 inject 是硬依赖，服务不在场就不会 apply；
+     * 而 web profile 里根本没有一个叫 `sidebar` 的服务（右侧栏是 `sidebarRight` /
+     * `sidebarRightTabs`，左侧栏是 `slots` 的 `sidebar` 槽位）。写错一个名字的代价是
+     * 整个 provider 不注册，页面只报 `pending (waiting for service: sidebar)`。
+     * 侧栏面板那套（`sidebar.registerPanel`）当初就是这么写进来的空接口，从未生效，已删除；
+     * 真要加界面，用 `ctx.slots` / `ctx.sidebarRightTabs`，并把服务名核实后再写进这里。
+     */
     const inject = ['cordisInspect'];
 
     /** provider id：宿主半边用同一个字符串，改一处等于两边都断。 */
@@ -416,3 +438,4 @@ window.__ModuleLoader__.load({
     return { name: NAME, inject, apply };
   }
 });
+})()

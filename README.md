@@ -11,7 +11,7 @@ DSH 官方给模型的客户端感知只有只读 Inspect：能读槽位树、�
 
 ## 功能
 
-**模型能力**（一个工具，四个动作）
+**模型能力**（一个工具，五个动作）
 
 | action | 作用 | 必填 |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ DSH 官方给模型的客户端感知只有只读 Inspect：能读槽位树、�
 | `eval` | 在页面里执行表达式或语句体，支持 `await`，返回 JSON 值 | `code` |
 | `logs` | 读页面捕获的 console/异常缓冲，可按 `since` / `level` / `limit` 切片 | — |
 | `clear` | 清空缓冲并返回清掉多少条 | — |
+| `hostlogs` | 读**宿主进程**日志缓冲（`log.js`），不需要页面在线；按 `since`（`sn`）/ `limit` 切片 | — |
 
 **页面能力**（客户端半边自动做，不需要用户操作）
 
@@ -44,12 +45,21 @@ dsh plugin --profile web add link:/data/ai/dsh/dsh_debug_web
 
 ```bash
 dsh plugin --profile web add github:dongasai/dsh_debug_web
-dsh plugin --profile web add github:dongasai/dsh_debug_web#0.1
+dsh plugin --profile web add github:dongasai/dsh_debug_web#0.2
 ```
 
-仓库地址 <https://github.com/dongasai/dsh_debug_web>，`#0.1` 钉在已推送的 tag 上；tag 被改动或删除后这条会装失败。
+仓库地址 <https://github.com/dongasai/dsh_debug_web>，`#0.2` 钉在已推送的 tag 上；tag 被改动或删除后这条会装失败。
 
-#### 方式三：Web 界面
+#### 方式三：命令行 · npm 源（0.2.0 起）
+
+```bash
+dsh plugin --profile web add @dongasai/dsh-debug-web
+dsh plugin --profile web add @dongasai/dsh-debug-web@0.2.0
+```
+
+npm 包名 `@dongasai/dsh-debug-web`（scope 公开），产物含 `index.js` / `client.js` / `log.js` / `cordis.patch.yml`。
+
+#### 方式四：Web 界面
 
 DSH Web → 左侧栏**插件** → **添加插件** → 填本仓库绝对路径 → **安装** → 点**立即启用**。
 
@@ -95,21 +105,26 @@ dsh --profile web --dump-config | grep -A1 dsh-debug-web
 
 | 文件 | 作用 |
 | --- | --- |
-| [index.js](index.js) | 宿主半边：注册 `dsh_debug_web`，把 action 转成 Inspect 查询并渲染结果 |
+| [index.js](index.js) | 宿主半边：注册 `dsh_debug_web`，把 action 转成 Inspect 查询并渲染结果；`hostlogs` 直接在宿主侧读 `log.js` 的缓冲 |
 | [client.js](client.js) | 页面半边：捕获 console/异常，注册 `DebugWeb` provider 执行 `eval` |
-| [cordis.patch.yml](cordis.patch.yml) | 宿主层装配行（`- id: dsh-debug-web`） |
+| [log.js](log.js) | 宿主日志半边（`- id: dsh-debug-web-log`）：日志环形缓冲 + `dsh-debug-web:log` 服务 |
+| [cordis.patch.yml](cordis.patch.yml) | 宿主层装配行（`- id: dsh-debug-web` 与 `- id: dsh-debug-web-log`） |
 | [package.json](package.json) | `dsh.bundle` + `dsh.client`（`platform: web`、`immediately: true`） |
 
-Host `inject`：`tools`、`cordisInspect`。后者由 `@deepseek-ai/dsh-cordis-host-runner` 提供，**缺失时本插件不会激活**（没有别的通道可用）。
+Host `inject`：`tools`、`cordisInspect`。后者由 `@deepseek-ai/dsh-cordis-host-runner` 提供，**缺失时本插件不会激活**（没有别的通道可用）。`log.js` **不注入任何服务**——`logger` 是 Cordis `Context` 的内置成员，不是服务；把它写进 `inject` 会让这一行永久 `pending (waiting for service: logger)`，`hostlogs` 也就永远拿不到缓冲。
+
+页面半边的 `inject` 只有 `cordisInspect`。**别再加名字**：Cordis 的 `inject` 是硬依赖，服务不在场就整条 `pending`，而 web profile 里并没有一个叫 `sidebar` 的服务（右侧栏是 `sidebarRight` / `sidebarRightTabs`，左侧栏是 `slots` 的 `sidebar` 槽位）——曾经因为这个写错的依赖，页面报 `web boot: … pending (waiting for service: sidebar)`，`DebugWeb` provider 一直没注册。
+
+页面半边整份包在一个 IIFE 里（`;(() => { … })()`）。原因不是洁癖：宿主把 profile 里所有客户端 bundle 的源码**裸拼**成一条 classic script，不按包隔离，顶层 `const`/`let`/`class` 会落进整页共享的全局词法环境——两个插件各写一个 `const PACKAGE_NAME`，整条 combo 在解析期就抛 `SyntaxError`，**一个插件都不注册**。所以 `client.js` 的顶层只允许注释与那一个 IIFE。
 
 占用的扩展点：
 
 | 扩展点 | 注册物 |
 | --- | --- |
 | 宿主工具 | `dsh_debug_web`（全局层，本 profile 每个 agent 都可见） |
-| 客户端 Inspect Provider | id `DebugWeb`，方法 `pages` / `logs` / `eval` / `clear` |
+| 客户端 Inspect Provider | id `DebugWeb`，方法 `pages` / `logs` / `eval` / `clear`（`hostlogs` 是宿主侧动作，不走这条通道） |
 
-槽位、页签、路由**都不占**——本插件没有界面。
+槽位、页签**都不占**——本插件没有界面，也没有 HTTP 路由。宿主日志走 `hostlogs` 工具的返回值一条路，不开 `webServer` 注册（那要么漏鉴权，要么得自己解决会话绑定）。
 
 ## 通道契约
 
@@ -131,6 +146,7 @@ Host `inject`：`tools`、`cordisInspect`。后者由 `@deepseek-ai/dsh-cordis-h
 | `logs` | `since?` `level?` `limit?` | `since` 是 seq；`limit` 默认 100、上限 300 |
 | `eval` | `code`（必填） `pageId?` | `pageId` 不匹配的页面直接拒绝本次查询 |
 | `clear` | `pageId?` | 返回 `cleared` 条数 |
+| `hostlogs` | `since?` `limit?` | **宿主侧动作**，不下发到页面：读 `log.js` 的宿主日志缓冲，`since` 是 `sn` |
 
 共通口径：
 
@@ -170,6 +186,7 @@ Host `inject`：`tools`、`cordisInspect`。后者由 `@deepseek-ai/dsh-cordis-h
 | `eval` 里读不到别人控制的变量 | 页面是打包产物，模块不挂 `window` | 用 DOM/`fetch`/`localStorage` 侧证据，别指望内部符号 |
 | 刷新后日志全没了 | 缓冲在内存里，随页面重载清空 | 重要的先 `logs` 读完再刷新 |
 | 装了但界面没有任何变化 | 本插件没有界面 | 它只加工具，去工具列表/模型侧看 |
+| 页面报 "web boot: N entry did not activate"，好几个插件同时失效 | 客户端 combo 里有两个插件声明了同名顶层变量，整条脚本解析期就 `SyntaxError`（本插件已包 IIFE，不会再是它） | 看 F12 的 `SyntaxError: Identifier 'X' has already been declared`，把撞名的那个包整份包进 IIFE |
 
 ## 怎么验证
 

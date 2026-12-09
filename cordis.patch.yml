@@ -14,3 +14,5 @@
 - insert:
     - id: dsh-debug-web
       name: '@dongasai/dsh-debug-web'
+    - id: dsh-debug-web-log
+      name: '@dongasai/dsh-debug-web/log'

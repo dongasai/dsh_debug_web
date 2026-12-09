@@ -36,12 +36,13 @@ const PROVIDER_ID = 'DebugWeb';
 /** 工具名：与 README、AGENTS 里的写法保持一致。 */
 const TOOL_NAME = 'dsh_debug_web';
 
-/** 四个动作 → 页半边的方法名。 */
+/** 五个动作 → 页半边的方法名；`hostlogs` 是宿主侧动作，值只做占位（见 execute 里的前置处理）。 */
 const METHOD_BY_ACTION = {
   pages: 'pages',
   logs: 'logs',
   eval: 'eval',
-  clear: 'clear'
+  clear: 'clear',
+  hostlogs: 'hostlogs'
 };
 
 /**
@@ -137,6 +138,47 @@ function renderLogs(data) {
 }
 
 /**
+ * 读宿主日志环形缓冲（`log.js` 暴露的 `dsh-debug-web:log` 服务）。
+ *
+ * 这是**宿主侧**动作，不下发到页面：页面没开、`cordisInspect` 连不上时照样能拿到宿主日志。
+ * 服务缺席（`dsh-debug-web-log` 那行没启用）不算异常，返回一句可读的说明即可。
+ * @param ctx - 宿主层上下文。
+ * @param args - 工具参数（只用 `since` / `limit`）。
+ * @returns 模型可读文本。
+ */
+function readHostLogs(ctx, args) {
+  let logService;
+  try {
+    logService = ctx.get?.('dsh-debug-web:log');
+  } catch {
+    logService = undefined;
+  }
+  if (logService === undefined || logService === null || typeof logService.getSince !== 'function') {
+    return '宿主日志服务不可用：cordis.patch.yml 里 `dsh-debug-web-log`（包名 @dongasai/dsh-debug-web/log）那一行没启用，或宿主没重启。';
+  }
+  const since = typeof args.since === 'number' ? args.since : 0;
+  const limit = typeof args.limit === 'number' ? args.limit : 200;
+  const result = logService.getSince(since, limit);
+  const rows = Array.isArray(result.rows) ? result.rows : [];
+  const tail = `（next: ${result.next ?? 0}，已丢弃: ${result.dropped ?? 0}）`;
+  if (rows.length === 0) return `宿主日志缓冲无新行${tail}。用 since=<上一批的 next> 接着拉。`;
+  const lines = [`宿主日志 ${rows.length} 条${tail}：`];
+  for (const row of rows) {
+    const at = new Date(row.ts).toISOString().slice(11, 23);
+    lines.push(`#${row.sn} ${at} [${row.level}] [${row.source}] ${clip(row.text, 2_000)}`);
+    if (row.meta !== undefined && row.meta !== null) {
+      try {
+        lines.push(`  meta: ${clip(JSON.stringify(row.meta), 500)}`);
+      } catch {
+        // meta 序列化失败就跳过，不值得让整条工具调用失败
+      }
+    }
+  }
+  lines.push('用 since=<上一批的 next> 只取增量。');
+  return lines.join('\n');
+}
+
+/**
  * 注册 `dsh_debug_web`。
  * @param ctx - 宿主层上下文（已注入 `tools` 与 `cordisInspect`）。
  */
@@ -157,8 +199,8 @@ export function apply(ctx) {
       properties: {
         action: {
           type: 'string',
-          enum: ['pages', 'logs', 'eval', 'clear'],
-          description: 'pages = list the connected page; logs = read the captured console buffer; eval = execute JavaScript in the page; clear = drop captured rows.'
+          enum: ['pages', 'logs', 'eval', 'clear', 'hostlogs'],
+          description: 'pages = list the connected page; logs = read the page\u2019s captured console buffer; eval = execute JavaScript in the page; clear = drop the page\u2019s captured rows; hostlogs = read the Host process log buffer (server side, no page needed).'
         },
         code: {
           type: 'string',
@@ -188,8 +230,10 @@ export function apply(ctx) {
     output: textOutput(),
     async execute(args, exec) {
       const action = args.action;
+      if (action === 'hostlogs') return readHostLogs(ctx, args);
+
       const method = METHOD_BY_ACTION[action];
-      if (method === undefined) throw new Error(`未知 action：${String(action)}（可选 pages / logs / eval / clear）`);
+      if (method === undefined) throw new Error(`未知 action：${String(action)}（可选 pages / logs / eval / clear / hostlogs）`);
       if (action === 'eval' && (typeof args.code !== 'string' || args.code.trim() === '')) {
         throw new Error('action=eval 需要非空 code');
       }
