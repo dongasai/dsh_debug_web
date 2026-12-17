@@ -45,16 +45,16 @@ dsh plugin --profile web add link:/data/ai/dsh/dsh_debug_web
 
 ```bash
 dsh plugin --profile web add github:dongasai/dsh_debug_web
-dsh plugin --profile web add github:dongasai/dsh_debug_web#0.2
+dsh plugin --profile web add github:dongasai/dsh_debug_web#0.3
 ```
 
-仓库地址 <https://github.com/dongasai/dsh_debug_web>，`#0.2` 钉在已推送的 tag 上；tag 被改动或删除后这条会装失败。
+仓库地址 <https://github.com/dongasai/dsh_debug_web>，`#0.3` 钉在已推送的 tag 上；tag 被改动或删除后这条会装失败。
 
 #### 方式三：命令行 · npm 源（0.2.0 起）
 
 ```bash
 dsh plugin --profile web add @dongasai/dsh-debug-web
-dsh plugin --profile web add @dongasai/dsh-debug-web@0.2.0
+dsh plugin --profile web add @dongasai/dsh-debug-web@0.3.0
 ```
 
 npm 包名 `@dongasai/dsh-debug-web`（scope 公开），产物含 `index.js` / `client.js` / `log.js` / `cordis.patch.yml`。
